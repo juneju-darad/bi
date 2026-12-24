@@ -25,12 +25,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  run:
+  # Two jobs on purpose. Deploying in the same job, right after the upload, sometimes does not find the page it has just uploaded,
+  # and a second try of that job then leaves two uploads on one run. This way a failed deployment can be run again alone.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -52,7 +51,7 @@ jobs:
           key: warehouse-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: warehouse-v1-
 
-      # Stops with an error when a model, a test or the cut fails. Every step below is then left out.
+      # Stops with an error when a model, a test or the cut fails. Every step below and the deployment are then left out.
       - name: The run
         run: python pipeline/run.py ${{ inputs.full_refresh && '--full-refresh' || '' }}
 
@@ -67,5 +66,13 @@ jobs:
         with:
           path: dist
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
