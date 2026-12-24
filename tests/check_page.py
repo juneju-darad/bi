@@ -611,7 +611,11 @@ def files(c: Check, browser, public: bool):
     c.ok("link preview: one sentence: " + str(meta("og:description")), bool(meta("og:description")) and meta("og:description").count(".") == 1)
     c.ok("link preview: picture " + str(meta("og:image")), str(meta("og:image")).startswith("http") and str(meta("og:image")).endswith("/preview.png") and meta("twitter:card") == "summary_large_image")
     c.ok("link preview: address " + str(meta("og:url")), str(meta("og:url")).startswith("http") and "{{" not in str(meta("og:url")) + str(meta("og:image")))
-    c.ok("search engines are asked to stay out", "noindex" in str(meta("robots")))
+    own = pg.evaluate("document.querySelector('link[rel=canonical]')?.href")       # only the main site names its own address
+    if own:
+        c.ok("the main site may be found and names its own address: " + own, own == meta("og:url") and "noindex" not in str(meta("robots")))
+    else:
+        c.ok("search engines are asked to stay out", "noindex" in str(meta("robots")))
     waiting = bool(re.search(r"\b20[X]{2}\b", pg.inner_text("body")))          # a year that nobody has typed yet
     if public:
         c.ok("the timeline shows dates, no placeholder", not waiting)
