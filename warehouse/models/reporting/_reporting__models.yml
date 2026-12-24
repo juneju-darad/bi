@@ -1,0 +1,481 @@
+version: 2
+
+# The numbers of the dashboards have their name, their definition and their rules in this file.
+# A column with `metric` under `config.meta` is a metric.
+
+models:
+  - name: rpt_marketplace_health
+    description: >
+      Marketplace health, one row per time window, region, type of work and buyer segment, each also as "All".
+      The dashboard does not calculate. Every number it shows is one cell of this table.
+      Only work orders that went out at least 24 hours before the end of the data are counted.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [period_key, region, type_of_work, buyer_segment]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "work_orders_filled <= work_orders_published"
+    columns:
+      - name: period_key
+        description: The time window. Work orders are in the window of the day they were first published.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_report_periods')
+                field: period_key
+      - name: work_orders_published
+        description: Work orders that technicians could see for the first time in the window.
+        config:
+          meta:
+            metric:
+              label: Work orders published
+              unit: count
+              better: none
+              definition: Work orders that technicians could see for the first time in this window, sent to a chosen list (routed) or open to everyone (published).
+              formula: count of work orders with a first publish in the window
+              counts:
+                - A work order counts once, on the day technicians could first see it.
+                - Taking it back to draft and publishing it again does not count a second time.
+              watch_out:
+                - Drafts that never went out are not here. They are on the funnel dashboard.
+              rule_columns: [was_published, first_available_date]
+      - name: fill_rate
+        description: Share of published work orders that got a technician within 24 hours of the first publish.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+        config:
+          meta:
+            metric:
+              label: Fill rate within 24 hours
+              unit: percent
+              better: up
+              definition: Of the work orders published in this window, the share that had a technician assigned within 24 hours of the first publish.
+              formula: work orders filled within 24 hours ÷ work orders published
+              counts:
+                - The clock starts the first time technicians can see the work order, routed or published.
+                - The first assignment counts. If that technician backs out later, the work order was still filled. Backouts are on the reliability dashboard.
+                - A work order cancelled or never assigned stays in the bottom number. It was published and it was not filled.
+              watch_out:
+                - Work orders published in the last 24 hours are left out. They have not had their 24 hours yet, and counting them would push the rate down every morning.
+                - Taking a work order back to draft does not restart the clock. Otherwise a buyer could reset a slow work order by editing it.
+                - With fewer than 30 work orders the number is shown with a small-sample mark.
+              rule_columns: [was_filled_in_window, is_old_enough_for_fill_rate, first_available_at, first_assigned_at]
+      - name: median_minutes_to_assign
+        description: Minutes after the first publish by which half of the published work orders had a technician.
+        config:
+          meta:
+            metric:
+              label: Time to assign, half of the work orders
+              unit: minutes
+              better: down
+              definition: The time after the first publish by which half of the published work orders had a technician.
+              formula: median of minutes from first publish to first assignment, with never-assigned work orders counted as never
+              counts:
+                - Every published work order is in, also those nobody took. They count as never.
+              watch_out:
+                - The usual median of only the assigned work orders would flatter a weak region. It forgets the work orders that waited for ever.
+                - If fewer than half were assigned, there is no number, and the dashboard says so.
+              rule_columns: [minutes_to_first_assignment, first_available_at, first_assigned_at]
+      - name: p90_minutes_to_assign
+        description: Minutes after the first publish by which nine in ten published work orders had a technician. Empty if fewer than nine in ten ever got one.
+        config:
+          meta:
+            metric:
+              label: Time to assign, nine in ten work orders
+              unit: minutes
+              better: down
+              definition: The time after the first publish by which nine in ten published work orders had a technician.
+              formula: 90th percentile of minutes from first publish to first assignment, with never-assigned work orders counted as never
+              counts:
+                - Every published work order is in, also those nobody took.
+              watch_out:
+                - If fewer than nine in ten were ever assigned, there is no number. The dashboard then says "not reached", which is the honest answer.
+              rule_columns: [minutes_to_first_assignment]
+      - name: counter_offer_rate
+        description: Share of published work orders that got at least one counter-offer from a technician.
+        config:
+          meta:
+            metric:
+              label: Work orders with a counter-offer
+              unit: percent
+              better: down
+              definition: Share of published work orders where at least one technician asked for other terms instead of accepting.
+              formula: work orders with one or more counter-offers ÷ work orders published
+              counts:
+                - A work order with three counter-offers counts once.
+              watch_out:
+                - A falling rate is good only if the fill rate does not fall with it. Read the two together.
+              rule_columns: [had_counter_offer, counter_offers]
+      - name: average_offered_pay
+        description: Average pay on the work orders when technicians first saw them, in US dollars.
+        config:
+          meta:
+            metric:
+              label: Average offered pay
+              unit: usd
+              better: none
+              definition: Average pay on the work order at the moment technicians first saw it.
+              formula: sum of offered pay ÷ work orders published
+              counts:
+                - The pay at the first publish. Later counter-offers and changes are not in it.
+              watch_out:
+                - It moves with the mix of work. Cabling pays more than a printer swap, so compare inside one type of work.
+              rule_columns: [offered_pay]
+      - name: is_small_sample
+        description: 1 if the row has fewer than 30 work orders. The dashboard marks such numbers.
+
+  - name: rpt_marketplace_weekly
+    description: Marketplace health by week, Monday to Sunday, for the trend lines. Only weeks that are complete and at least 24 hours old.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [week_start, region, type_of_work, buyer_segment]
+    columns:
+      - name: week_start
+        description: Monday of the week.
+        data_tests: [not_null]
+      - name: fill_rate
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: rpt_coverage_by_metro
+    description: >
+      Coverage by metro area and type of work: how much work was posted, how much found a technician, and how many technicians with that skill live there.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [period_key, metro_code, type_of_work]
+    columns:
+      - name: technicians
+        description: Active technicians who live in the metro area and have this skill.
+        config:
+          meta:
+            metric:
+              label: Technicians with this skill
+              unit: count
+              better: up
+              definition: Active technicians who live in the metro area and list this type of work as a skill.
+              formula: count of active technicians by home metro and skill
+              counts:
+                - A technician with two skills counts under both.
+              watch_out:
+                - It counts who could do the work, not who took work lately. Ten technicians who never accept are no coverage.
+              rule_columns: [provider_status, home_metro_code]
+      - name: work_orders_per_technician
+        description: Work orders published in the window for each technician with the skill.
+        config:
+          meta:
+            metric:
+              label: Work orders per technician
+              unit: ratio
+              better: down
+              definition: Work orders published in the window for each technician with the skill in that metro area.
+              formula: work orders published ÷ technicians with this skill
+              counts:
+                - A high number with a low fill rate means too few technicians. That is the cell to recruit for.
+              watch_out:
+                - A high number with a high fill rate is no problem. A few busy technicians carry that cell.
+              rule_columns: []
+
+  - name: rpt_open_work_orders
+    description: Work orders that are out right now without a technician, with how long they wait and how the pay compares with what usually gets filled.
+    columns:
+      - name: work_order_id
+        data_tests: [unique, not_null]
+      - name: pay_compared_with_usual
+        description: Pay on the work order divided by the usual pay of filled work orders of the same type in the same metro over the last 90 days. 0.85 means 15 percent under.
+
+  - name: rpt_reliability_health
+    description: >
+      Technician reliability, one row per time window, region, type of work and tenure, each also as "All".
+      The three parts of the reliability score are here as rates: timeliness, backouts, buyer satisfaction.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [period_key, region, type_of_work, tenure_band]
+    columns:
+      - name: on_time_rate
+        description: Share of check-ins no later than 15 minutes after the agreed start.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+        config:
+          meta:
+            metric:
+              label: On-time start
+              unit: percent
+              better: up
+              definition: Of the visits with a check-in, the share where the technician checked in no later than 15 minutes after the agreed start.
+              formula: check-ins on time ÷ check-ins
+              counts:
+                - The agreed start is the one on the assignment. If the buyer moves the visit, the new time counts.
+                - 15 minutes of grace. A check-in at minute 16 is late.
+              watch_out:
+                - A no-show has no check-in and is not in this number. It is a backout, the worst kind.
+              rule_columns: [was_on_time, was_checked_in, minutes_after_start]
+      - name: backout_rate
+        description: Share of due visits where the technician backed out or did not come.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+        config:
+          meta:
+            metric:
+              label: Backouts
+              unit: percent
+              better: down
+              definition: Of the visits that were due in this window, the share where the assigned technician backed out early, backed out late or did not come.
+              formula: backouts ÷ visits due
+              counts:
+                - "Three kinds: early (more than a day before the start), late, and no-show."
+                - A visit counts in the window of its agreed start, also when the technician backed out a week before.
+              watch_out:
+                - Assignments whose visit is still ahead are left out. Counting them would make the newest days look better than they are.
+                - A visit the buyer cancelled is no backout and is not in the bottom number.
+              rule_columns: [was_backed_out, is_visit_due, backout_type]
+      - name: first_visit_rate
+        description: Share of approved jobs that needed one visit and were never sent back.
+        config:
+          meta:
+            metric:
+              label: Done in one visit
+              unit: percent
+              better: up
+              definition: Of the jobs the buyer approved in this window, the share that needed a single visit and were never sent back as incomplete.
+              formula: jobs done in one visit ÷ approved jobs
+              counts:
+                - Counted on the day of approval, because only then it is known whether the buyer accepted the work.
+              watch_out:
+                - A second visit because parts were missing counts against the technician here, also when it was nobody's fault. Read it per type of work.
+              rule_columns: [was_done_in_one_visit, was_approved, visits]
+      - name: good_rating_rate
+        description: Share of ratings with 4 or 5 stars.
+        config:
+          meta:
+            metric:
+              label: Buyer satisfaction
+              unit: percent
+              better: up
+              definition: Of the ratings buyers gave in this window, the share with 4 or 5 stars.
+              formula: ratings with 4 or 5 stars ÷ ratings
+              counts:
+                - Counted on the day the rating was given.
+              watch_out:
+                - About four in ten jobs get no rating. Buyers who are unhappy may rate more often, so this is satisfaction among those who answered.
+              rule_columns: [has_good_rating, has_rating, rating]
+      - name: visits_due
+        description: Assignments whose agreed start was in the window and at least 3 hours before the end of the data.
+
+  - name: rpt_reliability_weekly
+    description: Technician reliability by week, Monday to Sunday, for the trend lines.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [week_start, region, type_of_work, tenure_band]
+
+  - name: rpt_provider_scorecard
+    description: >
+      One row per technician with a reliability score from 0 to 100, as a demo.
+      Three parts: timeliness, backouts, buyer satisfaction. The windows, the weights and the scaling are my own choice.
+    columns:
+      - name: provider_id
+        data_tests: [unique, not_null]
+      - name: reliability_score
+        description: 0 to 100. Empty for technicians with fewer than 5 assignments.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 100
+        config:
+          meta:
+            metric:
+              label: Reliability score (demo)
+              unit: score
+              better: up
+              definition: One number from 0 to 100 per technician, from timeliness, backouts and buyer satisfaction, with recent work counting more.
+              formula: 40% timeliness + 35% backouts + 25% buyer satisfaction
+              counts:
+                - "Timeliness: the last 30 visits with a check-in. A late start counts in full, a start far too early a quarter."
+                - "Backouts: the last 30 assignments. An early backout counts half of a late one, a no-show three times."
+                - "Buyer satisfaction: the last 100 jobs with a rating. A buyer who blocks the technician counts as two bad ratings."
+                - The newest ten rows count in full, the ten before at 70 percent, older ones at 40 percent.
+              watch_out:
+                - With fewer than 5 assignments there is no score. Three jobs say little about a person.
+                - The windows, the penalty ratios, the 40, 35 and 25 percent and the scaling are my own choice. This is a demo of how I would build such a score.
+              rule_columns: [timeliness_score, backout_score, satisfaction_score]
+      - name: score_band
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Excellent", "Good", "Fair", "Poor", "Too new to score"]
+
+  - name: rpt_provider_score_bands
+    description: How many active technicians are in each score band, per region and overall.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [region, score_band]
+
+  - name: rpt_provider_watchlist
+    description: The 40 active technicians with the lowest reliability score and their last 30 visits each.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [provider_id, assignment_id]
+
+  - name: rpt_funnel
+    description: >
+      The product funnel. Of the work orders created in a window: how many reached each step, how many were lost there,
+      how many are still on their way, and how long each step took.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [period_key, region, type_of_work, buyer_segment]
+    columns:
+      - name: created
+        description: Work orders created in the window. Every one starts as a draft.
+        config:
+          meta:
+            metric:
+              label: Created
+              unit: count
+              better: none
+              definition: Work orders created in the window. Each starts as a draft.
+              formula: count of work orders by creation day
+              counts:
+                - The funnel follows the work orders created in the window, wherever they are today.
+              watch_out:
+                - A young window has many work orders still on their way. They are counted apart from the lost ones.
+              rule_columns: [created_date, furthest_stage]
+      - name: published_rate
+        description: Share of created work orders that were published or routed.
+        config:
+          meta:
+            metric:
+              label: Draft to published
+              unit: percent
+              better: up
+              definition: Of the work orders created in the window, the share that went out to technicians.
+              formula: published ÷ created
+              counts:
+                - Routed to a chosen list and published to everyone both count.
+              watch_out:
+                - A draft nobody touched for 7 days counts as given up. Before that it is still on its way.
+              rule_columns: [was_published, is_given_up_draft]
+      - name: assigned_rate
+        description: Share of published work orders that ever got a technician.
+        config:
+          meta:
+            metric:
+              label: Published to assigned
+              unit: percent
+              better: up
+              definition: Of the work orders that went out, the share that ever had a technician assigned.
+              formula: assigned ÷ published
+              counts:
+                - Any assignment counts, however long it took. The fill rate on the marketplace dashboard asks for 24 hours.
+              watch_out:
+                - This is why it is higher than the fill rate. Same work orders, a different question.
+              rule_columns: [was_ever_assigned]
+      - name: work_done_rate
+        description: Share of assigned work orders where the technician finished the work.
+        config:
+          meta:
+            metric:
+              label: Assigned to work done
+              unit: percent
+              better: up
+              definition: Of the work orders that had a technician assigned, the share where a technician finished the work and marked it done.
+              formula: work done ÷ assigned
+              counts:
+                - It counts whether the work got done, also when a second technician did it after the first backed out.
+              watch_out:
+                - Work orders whose visit is still ahead are neither done nor lost. They count as still at this step.
+              rule_columns: [was_work_done, was_ever_assigned]
+      - name: approved_rate
+        description: Share of finished work orders the buyer approved.
+        config:
+          meta:
+            metric:
+              label: Work done to approved
+              unit: percent
+              better: up
+              definition: Of the work orders marked done, the share the buyer approved.
+              formula: approved ÷ work done
+              counts:
+                - Work sent back as incomplete and approved after the fix counts as approved.
+              watch_out:
+                - Buyers take up to a week to review. In a young window the rate is low because the review is still open, not because work was refused.
+              rule_columns: [was_approved, was_work_done]
+      - name: paid_rate
+        description: Share of approved work orders that are paid.
+        config:
+          meta:
+            metric:
+              label: Approved to paid
+              unit: percent
+              better: up
+              definition: Of the approved work orders, the share where the money has left.
+              formula: paid ÷ approved
+              counts:
+                - Paid means the payment has status paid, not that it was started.
+              watch_out:
+                - Buyers pay 3 to 30 days after approval. In a young window most approved work is simply not due yet. That is waiting, not a loss.
+              rule_columns: [was_paid, minutes_approved_to_paid]
+
+  - name: rpt_funnel_losses
+    description: Why work orders left the funnel, and at which step.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [period_key, region, type_of_work, buyer_segment, lost_at_stage, lost_reason]
+
+  - name: rpt_release_weekly
+    description: Fill rate, time to assign, counter-offers and offered pay by week, for the regions with the made-up release "pay guidance at publish" and those without.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [week_start, rollout_group]
+
+  - name: rpt_release_effect
+    description: >
+      What changed after the release, one row per measure: before and after, with and without the release, and the difference of the two changes.
+    columns:
+      - name: measure
+        data_tests: [unique, not_null]
+      - name: change_from_release
+        description: Change in the regions with the release minus change in the regions without it.
+        config:
+          meta:
+            metric:
+              label: Change from the release
+              unit: difference
+              better: none
+              definition: How much a number changed in the regions that got the release, minus how much it changed in the regions that did not.
+              formula: (first wave after − first wave before) − (not yet after − not yet before)
+              counts:
+                - Before is the 5 weeks before the release. After is everything since.
+                - The regions without the release stand for what would have happened anyway, like the busy weeks before the holidays.
+              watch_out:
+                - It holds only if both groups of regions were moving alike before. The weekly chart shows whether they were.
+                - It measures the regions, not single buyers. Some buyers in the first wave never used the feature, so the effect on those who did is larger.
+              rule_columns: [rollout_group, is_after_release]
+
+  - name: rpt_daily_activity
+    description: What happened on each day. The newest row says what last night's run brought in.
+    columns:
+      - name: activity_date
+        data_tests: [unique, not_null]

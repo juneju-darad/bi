@@ -1,0 +1,54 @@
+version: 2
+
+sources:
+  - name: marketplace
+    description: >
+      Tables of the made-up marketplace app, as a change-data-capture load leaves them in the warehouse:
+      one row per change, never updated in place. `op` is I for insert and U for update,
+      `cdc_at` is the commit time, `cdc_seq` orders the changes. A few rows arrive a day late and a few arrive twice.
+    schema: raw
+    loader: "pipeline/load.py (stands in for AWS DMS to S3 and a COPY into Redshift)"
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 30, period: hour}
+        error_after: {count: 54, period: hour}
+    tables:
+      - name: work_orders
+        description: Every change of a work order. The status column moves through the lifecycle.
+        columns:
+          - name: work_order_id
+            data_tests: [not_null]
+          - name: cdc_seq
+            data_tests: [not_null]
+          - name: status
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: [draft, published, routed, assigned, work_done, approved, paid, cancelled]
+      - name: assignments
+        description: Every change of an assignment of a technician to a work order.
+        columns:
+          - name: assignment_id
+            data_tests: [not_null]
+      - name: payments
+        description: Every change of a payment to a technician.
+        columns:
+          - name: payment_id
+            data_tests: [not_null]
+      - name: feedback
+        description: A buyer's rating of the technician after a work order. Insert only.
+        config:
+          freshness: null
+      - name: providers
+        description: Every change of a technician account.
+        config:
+          freshness: null
+      - name: provider_skills
+        description: Which types of work a technician takes. Insert only.
+        config:
+          freshness: null
+      - name: buyers
+        description: Companies that post work orders. Insert only.
+        config:
+          freshness: null

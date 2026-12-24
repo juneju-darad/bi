@@ -1,0 +1,94 @@
+version: 2
+
+# The tricky cases of the counting rules, written down as examples. dbt runs them before it builds anything.
+
+unit_tests:
+  - name: pay_changes_are_no_status_changes_and_late_rows_find_their_place
+    description: >
+      A work order whose pay changed twice while it was published has one "published" row in the history, not three.
+      The change that arrived a day late (loaded last, changed second) is put where it belongs.
+    model: int_work_order_status_history
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_marketplace__work_order_changes')
+        rows:
+          - {work_order_id: 1, change_seq: 10, status: draft, status_changed_at: "2026-12-01 09:00:00", loaded_at: "2026-12-02 00:10:00"}
+          - {work_order_id: 1, change_seq: 30, status: published, status_changed_at: "2026-12-01 09:20:00", loaded_at: "2026-12-02 00:10:00"}
+          - {work_order_id: 1, change_seq: 40, status: assigned, status_changed_at: "2026-12-01 11:00:00", loaded_at: "2026-12-02 00:10:00"}
+          - {work_order_id: 1, change_seq: 20, status: published, status_changed_at: "2026-12-01 09:20:00", loaded_at: "2026-12-03 00:10:00"}
+    expect:
+      rows:
+        - {work_order_id: 1, status_number: 1, status: draft, previous_status: null, next_status: published, entered_at: "2026-12-01 09:00:00", left_at: "2026-12-01 09:20:00"}
+        - {work_order_id: 1, status_number: 2, status: published, previous_status: draft, next_status: assigned, entered_at: "2026-12-01 09:20:00", left_at: "2026-12-01 11:00:00"}
+        - {work_order_id: 1, status_number: 3, status: assigned, previous_status: published, next_status: null, entered_at: "2026-12-01 11:00:00", left_at: null}
+
+  - name: the_first_publish_and_the_first_technician_count
+    description: >
+      Work order 1 was taken back to draft and published again: the first publish counts.
+      Its technician backed out and a second one was assigned: the first assignment counts, and it was reopened once.
+      The buyer sent the work back once: that is not a third assignment.
+    model: int_work_order_milestones
+    given:
+      - input: ref('int_work_order_status_history')
+        rows:
+          - {work_order_id: 1, status_number: 1, status: draft, previous_status: null, entered_at: "2026-12-01 09:00:00", left_at: "2026-12-01 09:10:00"}
+          - {work_order_id: 1, status_number: 2, status: routed, previous_status: draft, entered_at: "2026-12-01 09:10:00", left_at: "2026-12-01 09:30:00"}
+          - {work_order_id: 1, status_number: 3, status: draft, previous_status: routed, entered_at: "2026-12-01 09:30:00", left_at: "2026-12-01 10:00:00"}
+          - {work_order_id: 1, status_number: 4, status: published, previous_status: draft, entered_at: "2026-12-01 10:00:00", left_at: "2026-12-01 12:00:00"}
+          - {work_order_id: 1, status_number: 5, status: assigned, previous_status: published, entered_at: "2026-12-01 12:00:00", left_at: "2026-12-02 08:00:00"}
+          - {work_order_id: 1, status_number: 6, status: published, previous_status: assigned, entered_at: "2026-12-02 08:00:00", left_at: "2026-12-02 09:00:00"}
+          - {work_order_id: 1, status_number: 7, status: assigned, previous_status: published, entered_at: "2026-12-02 09:00:00", left_at: "2026-12-03 15:00:00"}
+          - {work_order_id: 1, status_number: 8, status: work_done, previous_status: assigned, entered_at: "2026-12-03 15:00:00", left_at: "2026-12-04 10:00:00"}
+          - {work_order_id: 1, status_number: 9, status: assigned, previous_status: work_done, entered_at: "2026-12-04 10:00:00", left_at: "2026-12-05 11:00:00"}
+          - {work_order_id: 1, status_number: 10, status: work_done, previous_status: assigned, entered_at: "2026-12-05 11:00:00", left_at: "2026-12-06 09:00:00"}
+          - {work_order_id: 1, status_number: 11, status: approved, previous_status: work_done, entered_at: "2026-12-06 09:00:00", left_at: null}
+    expect:
+      rows:
+        - work_order_id: 1
+          first_available_at: "2026-12-01 09:10:00"
+          first_assigned_at: "2026-12-01 12:00:00"
+          last_assigned_at: "2026-12-02 09:00:00"
+          first_work_done_at: "2026-12-03 15:00:00"
+          last_work_done_at: "2026-12-05 11:00:00"
+          approved_at: "2026-12-06 09:00:00"
+          times_back_to_draft: 1
+          times_reopened: 1
+          times_sent_back: 1
+          current_status: approved
+
+  - name: on_time_has_15_minutes_of_grace
+    description: >
+      A check-in 15 minutes after the agreed start is on time, one at 16 minutes is late.
+      A no-show has no check-in: it is a backout, and it is neither on time nor late.
+      A visit that is still ahead is not due yet.
+    model: fct_assignments
+    given:
+      - input: ref('int_assignments_latest')
+        rows:
+          - {assignment_id: 11, work_order_id: 1, provider_id: 7, assignment_number: 1, assignment_status: completed, assigned_at: "2026-12-01 08:00:00", scheduled_start_at: "2026-12-02 14:00:00", checked_in_at: "2026-12-02 14:15:00", checked_out_at: "2026-12-02 16:00:00", visits: 1}
+          - {assignment_id: 21, work_order_id: 2, provider_id: 7, assignment_number: 1, assignment_status: completed, assigned_at: "2026-12-01 08:00:00", scheduled_start_at: "2026-12-03 14:00:00", checked_in_at: "2026-12-03 14:16:00", checked_out_at: "2026-12-03 16:00:00", visits: 1}
+          - {assignment_id: 31, work_order_id: 3, provider_id: 7, assignment_number: 1, assignment_status: backed_out, backout_type: no_show, assigned_at: "2026-12-01 08:00:00", scheduled_start_at: "2026-12-04 14:00:00", backed_out_at: "2026-12-04 15:30:00", visits: 0}
+          - {assignment_id: 41, work_order_id: 4, provider_id: 7, assignment_number: 1, assignment_status: assigned, assigned_at: "2026-12-09 08:00:00", scheduled_start_at: "2026-12-12 14:00:00", visits: 0}
+      - input: ref('fct_work_orders')
+        rows:
+          - {work_order_id: 1, type_of_work: net, type_of_work_name: Networking, metro_code: CHI, metro_name: Chicago, region: Midwest, buyer_segment: Enterprise, times_sent_back: 0, approved_at: "2026-12-03 09:00:00"}
+          - {work_order_id: 2, type_of_work: net, type_of_work_name: Networking, metro_code: CHI, metro_name: Chicago, region: Midwest, buyer_segment: Enterprise, times_sent_back: 1, approved_at: "2026-12-05 09:00:00"}
+          - {work_order_id: 3, type_of_work: net, type_of_work_name: Networking, metro_code: CHI, metro_name: Chicago, region: Midwest, buyer_segment: Enterprise, times_sent_back: 0, approved_at: null}
+          - {work_order_id: 4, type_of_work: net, type_of_work_name: Networking, metro_code: CHI, metro_name: Chicago, region: Midwest, buyer_segment: Enterprise, times_sent_back: 0, approved_at: null}
+      - input: ref('dim_providers')
+        rows:
+          - {provider_id: 7, joined_at: "2026-11-20 00:00:00"}
+      - input: ref('stg_marketplace__feedback')
+        rows:
+          - {feedback_id: 1, work_order_id: 1, provider_id: 7, rating: 5, has_blocked_provider: false, rated_at: "2026-12-03 12:00:00"}
+      - input: ref('int_data_window')
+        rows:
+          - {last_loaded_date: "2026-12-09", known_until_at: "2026-12-10 00:00:00", last_settled_date: "2026-12-08"}
+    expect:
+      rows:
+        - {assignment_id: 11, outcome: "Done, started on time", is_visit_due: 1, was_on_time: 1, was_late: 0, was_backed_out: 0, was_done_in_one_visit: 1, has_good_rating: 1, tenure_band: "First 30 days"}
+        - {assignment_id: 21, outcome: "Done, started late", is_visit_due: 1, was_on_time: 0, was_late: 1, was_backed_out: 0, was_done_in_one_visit: 0, has_good_rating: 0, tenure_band: "First 30 days"}
+        - {assignment_id: 31, outcome: "No-show", is_visit_due: 1, was_on_time: 0, was_late: 0, was_backed_out: 1, was_done_in_one_visit: 0, has_good_rating: 0, tenure_band: "First 30 days"}
+        - {assignment_id: 41, outcome: "Waiting for the visit", is_visit_due: 0, was_on_time: 0, was_late: 0, was_backed_out: 0, was_done_in_one_visit: 0, has_good_rating: 0, tenure_band: "First 30 days"}

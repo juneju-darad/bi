@@ -1,0 +1,41 @@
+name: marketplace
+version: "1.0.0"
+profile: marketplace
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+# One schema per layer. Dashboards may read `reporting` only.
+models:
+  marketplace:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: table
+    marts:
+      +schema: marts
+      +materialized: table
+    reporting:
+      +schema: reporting
+      +materialized: table
+    side_demos:
+      +schema: side_demos
+      +materialized: table
+
+seeds:
+  marketplace:
+    +schema: reference
+
+vars:
+  fill_window_hours: 24        # "filled" means: a technician was assigned within this many hours of the first publish
+  on_time_grace_minutes: 15    # a check-in up to this many minutes after the agreed start still counts as on time
+  early_check_in_minutes: 20   # a check-in more than this many minutes before the start counts as early
+  stale_draft_days: 7          # a draft nobody touched for this long counts as given up
+  no_show_wait_hours: 3        # a visit counts as resolved this long after its start, even without a check-in
+  small_sample: 30             # below this many rows a rate is shown, and marked as a small sample

@@ -1,0 +1,15 @@
+# made by the nightly run, never committed
+landing/
+.warehouse/
+dist/
+site/data.json
+warehouse/target/
+warehouse/target_redshift/
+warehouse/dbt_packages/
+warehouse/logs/
+warehouse/.user.yml
+__pycache__/
+.venv/
+
+# made on my own computer, never public
+local/

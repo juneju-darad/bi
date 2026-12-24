@@ -1,0 +1,38 @@
+version: 2
+
+models:
+  - name: demo_marketing_weekly
+    description: Side demo with made-up numbers. Advertising by channel and week, and for all channels together.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [week_start, channel]
+    columns:
+      - name: revenue_per_ad_dollar
+        description: Revenue divided by advertising cost. 3 means three dollars of sales for each dollar of advertising.
+      - name: cost_per_purchase
+        description: Advertising cost divided by purchases.
+
+  - name: demo_ai_daily
+    description: Side demo with made-up numbers. Cost, speed and quality of three AI services per day.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [activity_date, service]
+    columns:
+      - name: p95_ms
+        description: 95 in 100 calls were answered within this many milliseconds.
+      - name: good_answer_rate
+        description: Share of rated answers that the user marked as good.
+
+  - name: demo_brand_weekly
+    description: Side demo with made-up numbers. Mentions of four brands by week, with the tone of the mentions.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [week_start, brand]
+    columns:
+      - name: share_of_voice
+        description: This brand's share of all mentions of the four brands in the week.
+      - name: net_promoter_score
+        description: Percent of survey answers that would recommend the brand minus percent that would not. Only for the own brand.

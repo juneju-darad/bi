@@ -1,0 +1,77 @@
+version: 2
+
+models:
+  - name: stg_marketplace__work_order_changes
+    description: >
+      One row per change of a work order. Copies that the load delivered twice are removed here, nothing else is decided.
+      A row that arrived a day late is kept with its real change time, so the order of changes stays right.
+    columns:
+      - name: work_order_id
+        description: The work order.
+        data_tests: [not_null]
+      - name: change_seq
+        description: Position of the change in the stream of changes. Later changes have higher numbers.
+        data_tests: [not_null]
+      - name: status
+        description: Status after this change, in the app's own words (draft, published, routed, assigned, work_done, approved, paid, cancelled).
+      - name: landed_date
+        description: The day the row arrived in the data lake. Mostly the day of the change, sometimes the day after.
+      - name: loaded_at
+        description: When the row was loaded into the warehouse.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [work_order_id, change_seq]
+
+  - name: stg_marketplace__assignment_changes
+    description: One row per change of an assignment of a technician to a work order, without the copies that arrived twice.
+    columns:
+      - name: assignment_id
+        data_tests: [not_null]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [assignment_id, change_seq]
+
+  - name: stg_marketplace__payments
+    description: One row per payment to a technician, in its latest version.
+    columns:
+      - name: payment_id
+        data_tests: [unique, not_null]
+      - name: payment_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [pending, paid]
+
+  - name: stg_marketplace__providers
+    description: One row per technician account, in its latest version.
+    columns:
+      - name: provider_id
+        data_tests: [unique, not_null]
+
+  - name: stg_marketplace__provider_skills
+    description: One row per technician and type of work.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [provider_id, type_of_work]
+
+  - name: stg_marketplace__buyers
+    description: One row per buyer.
+    columns:
+      - name: buyer_id
+        data_tests: [unique, not_null]
+
+  - name: stg_marketplace__feedback
+    description: One row per rating that a buyer gave a technician after a work order.
+    columns:
+      - name: feedback_id
+        data_tests: [unique, not_null]
+      - name: rating
+        description: 1 (bad) to 5 (very good).
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 5

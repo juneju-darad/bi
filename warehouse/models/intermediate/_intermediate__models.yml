@@ -1,0 +1,92 @@
+version: 2
+
+models:
+  - name: int_data_window
+    description: >
+      One row. The last loaded day, and the moment up to which the warehouse knows the marketplace.
+      Rules like "old enough to judge" read this row and not the clock, so the same data always gives the same numbers.
+    columns:
+      - name: last_loaded_date
+        description: The newest day that is in the warehouse.
+        data_tests: [not_null]
+      - name: known_until_at
+        description: The end of that day. Nothing after this moment is known.
+      - name: last_settled_date
+        description: The day before the last loaded day. Every work order published on or before it is at least 24 hours old.
+
+  - name: int_report_periods
+    description: The time windows the dashboards offer (last 7, 28 and 90 days), each with the window before it.
+    columns:
+      - name: period_key
+        data_tests: [unique, not_null]
+
+  - name: int_work_order_status_history
+    description: >
+      One row each time a work order enters a status. Built from the change rows, because the app keeps only the current status.
+      Incremental: when a new change of a work order arrives, the whole work order is built again.
+      On Redshift this is a delete and insert by work order, distributed and sorted by work order.
+    columns:
+      - name: work_order_id
+        data_tests: [not_null]
+      - name: status_number
+        description: 1 for the first status of the work order, 2 for the second, and so on.
+      - name: previous_status
+        description: The status before this one. Empty for the first.
+      - name: entered_at
+        description: When the work order entered this status.
+      - name: left_at
+        description: When it left the status again. Empty while it is still in it.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [work_order_id, status_number]
+
+  - name: int_work_order_milestones
+    description: >
+      One row per work order with the first time it reached each step of the lifecycle and how often it went back:
+      taken back to draft, opened again after a technician backed out, sent back by the buyer as incomplete.
+    columns:
+      - name: work_order_id
+        data_tests: [unique, not_null]
+      - name: first_available_at
+        description: The first time technicians could see the work order, routed to a list or published to everyone.
+      - name: first_assigned_at
+        description: The first time a technician was assigned. Going back to assigned after "work done" is not counted, that is the buyer sending work back.
+      - name: times_reopened
+        description: How often the work order went back to published because the assigned technician backed out.
+      - name: times_sent_back
+        description: How often the buyer marked finished work as incomplete.
+
+  - name: int_work_orders_latest
+    description: One row per work order with its latest details, and the pay offered when it first went out.
+    columns:
+      - name: work_order_id
+        data_tests: [unique, not_null]
+      - name: offered_pay
+        description: Pay on the work order when technicians first saw it. Later counter-offers do not change this number.
+
+  - name: int_assignments_latest
+    description: One row per assignment in its latest version.
+    columns:
+      - name: assignment_id
+        data_tests: [unique, not_null]
+      - name: assignment_number
+        description: 1 for the first technician assigned to the work order, 2 for the one after a backout, and so on.
+
+  - name: int_reliability_daily
+    description: >
+      Reliability counts per day, region, type of work and tenure. Only counts that can be added up, no rates.
+      Both reliability tables are sums over this one, so they cannot disagree.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [activity_date, region, type_of_work_name, tenure_band]
+
+  - name: int_funnel_cohorts
+    description: >
+      Work orders in their funnel cohorts, once per time window and filter combination they belong to.
+      A helper for the two funnel tables. One work order is in many rows.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [period_key, region, type_of_work, buyer_segment, work_order_id]

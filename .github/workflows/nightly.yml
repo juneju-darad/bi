@@ -1,0 +1,71 @@
+name: Nightly run
+
+# Every night: make up one more day of work orders, load it, run dbt, cut the numbers, put the page online.
+# 00:17 UTC is 06:17 in Dhaka. The day that just ended in UTC is the new day.
+# If a model, a test or the cut fails, nothing goes online: the page of the night before stays and this run is red.
+on:
+  schedule:
+    - cron: "17 0 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full_refresh:
+        description: Throw the warehouse away and build it again from the first day
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dbt and DuckDB
+        run: pip install -r requirements.txt
+
+      # The warehouse is kept from night to night, so that a run only loads the new day
+      # and the incremental model only rebuilds what changed. Without it the run builds everything again.
+      - name: Bring back the warehouse of the last good night
+        if: ${{ !inputs.full_refresh }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .warehouse
+          key: warehouse-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: warehouse-v1-
+
+      # Stops with an error when a model, a test or the cut fails. Every step below is then left out.
+      - name: The run
+        run: python pipeline/run.py ${{ inputs.full_refresh && '--full-refresh' || '' }}
+
+      # Only after a good night, so that the next run never starts from a half-built warehouse.
+      - name: Keep the warehouse for tomorrow
+        uses: actions/cache/save@v6
+        with:
+          path: .warehouse
+          key: warehouse-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

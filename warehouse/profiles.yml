@@ -1,0 +1,17 @@
+# No secrets here. The Redshift target reads everything from the environment.
+marketplace:
+  target: duckdb
+  outputs:
+    duckdb:                     # what the nightly run on GitHub uses
+      type: duckdb
+      path: "{{ env_var('WAREHOUSE_PATH', '../.warehouse/marketplace.duckdb') }}"
+      threads: 4
+    redshift:                   # the warehouse this project is written for
+      type: redshift
+      host: "{{ env_var('REDSHIFT_HOST', 'not-set.example.com') }}"
+      user: "{{ env_var('REDSHIFT_USER', 'not_set') }}"
+      password: "{{ env_var('REDSHIFT_PASSWORD', 'not_set') }}"
+      port: 5439
+      dbname: "{{ env_var('REDSHIFT_DATABASE', 'analytics') }}"
+      schema: marketplace
+      threads: 4

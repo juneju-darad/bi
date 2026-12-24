@@ -1,0 +1,19 @@
+metro_code,metro_name,region
+NYC,New York,Northeast
+BOS,Boston,Northeast
+PHL,Philadelphia,Northeast
+ATL,Atlanta,Southeast
+MIA,Miami,Southeast
+CLT,Charlotte,Southeast
+CHI,Chicago,Midwest
+MSP,Minneapolis,Midwest
+DET,Detroit,Midwest
+DFW,Dallas,South Central
+HOU,Houston,South Central
+AUS,Austin,South Central
+DEN,Denver,Mountain
+PHX,Phoenix,Mountain
+SLC,Salt Lake City,Mountain
+LAX,Los Angeles,Pacific
+SEA,Seattle,Pacific
+SFO,San Francisco,Pacific

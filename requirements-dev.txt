@@ -1,0 +1,3 @@
+# Only for the browser test of the page (tests/check_page.py).
+-r requirements.txt
+playwright>=1.60

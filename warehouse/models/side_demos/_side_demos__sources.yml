@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: side_demos
+    description: >
+      Three small made-up tables for other kinds of dashboards. They have nothing to do with the marketplace.
+      Each stands for a kind of dashboard I built at an employer, with invented numbers.
+    schema: raw
+    tables:
+      - name: demo_ad_spend
+        description: Made-up advertising of an online shop, one row per day and channel.
+      - name: demo_ai_calls
+        description: Made-up use of three AI services, one row per day and service.
+      - name: demo_brand_mentions
+        description: Made-up mentions of four brands in social media, one row per day and brand, with survey answers for the own brand.

@@ -1,0 +1,156 @@
+version: 2
+
+models:
+  - name: dim_metros
+    description: One row per metro area with its region and whether the pay guidance release has reached it.
+    columns:
+      - name: metro_code
+        data_tests: [unique, not_null]
+      - name: rollout_group
+        description: "First wave: the release is live in this region. Not yet: it is not."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["First wave", "Not yet"]
+
+  - name: dim_types_of_work
+    description: One row per type of work.
+    columns:
+      - name: type_of_work
+        data_tests: [unique, not_null]
+
+  - name: dim_buyers
+    description: One row per buyer, a company that posts work orders.
+    columns:
+      - name: buyer_id
+        data_tests: [unique, not_null]
+      - name: buyer_segment
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Enterprise", "Mid-market", "Small business"]
+
+  - name: dim_providers
+    description: One row per technician. The marketplace calls a technician a provider.
+    columns:
+      - name: provider_id
+        data_tests: [unique, not_null]
+      - name: home_metro_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_metros')
+                field: metro_code
+
+  - name: fct_work_orders
+    description: >
+      One row per work order, with the time of each step of its lifecycle and the counting rules as 1 or 0.
+      The lifecycle: draft, published or routed, assigned, work done, approved, paid.
+    columns:
+      - name: work_order_id
+        data_tests: [unique, not_null]
+      - name: buyer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_buyers')
+                field: buyer_id
+      - name: metro_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_metros')
+                field: metro_code
+      - name: first_available_at
+        description: The first time technicians could see the work order. The clock for "filled within 24 hours" starts here and never starts again.
+      - name: was_published
+        description: 1 if technicians could ever see the work order. Drafts that never went out are 0.
+      - name: is_old_enough_for_fill_rate
+        description: 1 if the work order went out at least 24 hours before the end of the loaded data. Younger ones are left out of the fill rate, they have not had their 24 hours yet.
+      - name: was_filled_in_window
+        description: 1 if a technician was assigned within 24 hours of the first publish. A later backout does not take this back, it shows up in the reliability numbers.
+      - name: minutes_to_first_assignment
+        description: Minutes from the first publish to the first assignment. Empty if nobody was assigned.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: furthest_stage
+        description: "How far the work order got: 1 draft, 2 published or routed, 3 assigned, 4 work done, 5 approved, 6 paid."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 6
+      - name: funnel_outcome
+        description: "Paid, Lost (cancelled, or a draft nobody touched for 7 days) or Still moving."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Paid", "Lost", "Still moving"]
+      - name: current_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [draft, published, routed, assigned, work_done, approved, paid, cancelled]
+
+  - name: fct_assignments
+    description: >
+      One row per assignment of a technician to a work order: did the technician come, on time, and was the work accepted.
+      The three parts of the reliability score are here as plain columns: timeliness, backouts, buyer satisfaction.
+    columns:
+      - name: assignment_id
+        data_tests: [unique, not_null]
+      - name: work_order_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('fct_work_orders')
+                field: work_order_id
+      - name: provider_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_providers')
+                field: provider_id
+      - name: is_visit_due
+        description: 1 once the agreed start is at least 3 hours in the past, so it is known whether the technician came. Assignments the buyer cancelled are 0.
+      - name: was_on_time
+        description: 1 if the technician checked in no later than 15 minutes after the agreed start.
+      - name: was_done_in_one_visit
+        description: 1 if the work was approved after a single visit and the buyer never sent it back.
+      - name: has_good_rating
+        description: 1 if the buyer gave 4 or 5 stars.
+      - name: outcome
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Backed out early", "Backed out late", "No-show", "Cancelled by the buyer", "Done, started late", "Done, started on time", "On site", "Waiting for the visit"]
+
+  - name: fct_payments
+    description: One row per payment to a technician.
+    columns:
+      - name: payment_id
+        data_tests: [unique, not_null]
+      - name: days_to_pay
+        description: Days from approval to the money leaving.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                config:
+                  where: "is_paid = 1"
+
+seeds:
+  - name: metros
+    description: The metro areas of the made-up marketplace and their regions. Kept by hand.
+  - name: types_of_work
+    description: The types of work a work order can ask for. Kept by hand.
+  - name: feature_releases
+    description: Which made-up release went live in which region, and when. One row per release and region.
+  - name: chart_notes
+    description: Things that happened in the made-up world, such as a recruiting drive. A chart can show them as notes, so no date is typed into a dashboard.
+    columns:
+      - name: note_key
+        data_tests: [unique, not_null]

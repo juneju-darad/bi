@@ -1,0 +1,60 @@
+version: 2
+
+# What reads the reporting tables. If a table changes, this says which dashboard to look at afterwards.
+
+exposures:
+  - name: marketplace_health_dashboard
+    label: Marketplace health
+    type: dashboard
+    maturity: high
+    description: Fill rate, time to assign and coverage by region and type of work. The first dashboard on the portfolio page.
+    depends_on:
+      - ref('rpt_marketplace_health')
+      - ref('rpt_marketplace_weekly')
+      - ref('rpt_coverage_by_metro')
+      - ref('rpt_open_work_orders')
+    owner:
+      name: M J Darad
+      email: m.juneju.darad@gmail.com
+
+  - name: technician_reliability_dashboard
+    label: Technician reliability
+    type: dashboard
+    maturity: high
+    description: On-time start, backouts, buyer satisfaction and work done in one visit. The second dashboard on the portfolio page.
+    depends_on:
+      - ref('rpt_reliability_health')
+      - ref('rpt_reliability_weekly')
+      - ref('rpt_provider_scorecard')
+      - ref('rpt_provider_score_bands')
+      - ref('rpt_provider_watchlist')
+    owner:
+      name: M J Darad
+      email: m.juneju.darad@gmail.com
+
+  - name: product_funnel_dashboard
+    label: Product funnel
+    type: dashboard
+    maturity: high
+    description: Work orders from draft to paid, where they get lost, and what changed after a release. The third dashboard on the portfolio page.
+    depends_on:
+      - ref('rpt_funnel')
+      - ref('rpt_funnel_losses')
+      - ref('rpt_release_weekly')
+      - ref('rpt_release_effect')
+    owner:
+      name: M J Darad
+      email: m.juneju.darad@gmail.com
+
+  - name: side_demos
+    label: Three side demos
+    type: dashboard
+    maturity: medium
+    description: Three small made-up tables for other kinds of dashboards, on marketing, AI services and brand mentions.
+    depends_on:
+      - ref('demo_marketing_weekly')
+      - ref('demo_ai_daily')
+      - ref('demo_brand_weekly')
+    owner:
+      name: M J Darad
+      email: m.juneju.darad@gmail.com
