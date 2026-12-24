@@ -144,6 +144,10 @@ def sizes(c: Check, browser):
                 break
             label, y0 = pg.inner_text("#hop"), pg.evaluate("scrollY")
             pg.evaluate("document.getElementById('hop').click()")
+            for _ in range(15):                                   # a busy page may begin to scroll a moment after the click
+                pg.wait_for_timeout(100)
+                if abs(pg.evaluate("scrollY") - y0) > 2:
+                    break
             y = rest(pg)
             hops.append(label)
             if abs(y - y0) < 3:
