@@ -18,7 +18,8 @@ What it tries:
     calm      the page with reduced motion
     tour      the one-minute tour: order, time, stop button
     shots     the row of dashboards with and without pictures from real Amazon QuickSight
-    files     dist/ holds only what the page loads, the numbers in the text are the ones of the data, the link preview is complete
+    files     dist/ holds only what the page loads, the numbers in the text are the ones of the data, the link preview is complete,
+              and the same page builds as the main site with the CV and the privacy page
 
 PAGE = address of a page that already runs (else dist/ is served from here), CHROME = path of a browser when Playwright has none of its own.
 Needs: pip install -r requirements-dev.txt && playwright install chromium
@@ -32,7 +33,9 @@ import json
 import os
 import re
 import struct
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 from decimal import ROUND_HALF_UP, Decimal
@@ -593,6 +596,14 @@ def files(c: Check, browser, public: bool):
         s = data["story"]
         text = pg.evaluate("document.getElementById('steps').textContent")
         share = Decimal(s["rate"] * 100).quantize(Decimal("0.1"), ROUND_HALF_UP)        # rounded as the page rounds it
+        with tempfile.TemporaryDirectory() as tmp:           # the same page, built as the main site
+            made = subprocess.run([sys.executable, str(ROOT / "pipeline" / "build_site.py"), "--main", "--out", tmp], env={**os.environ, "SITE_URL": "https://example.github.io/"}, capture_output=True, text=True)
+            main, html = Path(tmp), (Path(tmp) / "index.html").read_text() if made.returncode == 0 else ""
+            c.ok("built as the main site it may be found and names its own address",
+                 "noindex" not in html and '<link rel="canonical" href="https://example.github.io/">' in html and 'og:url" content="https://example.github.io/"' in html)
+            c.ok("there the CV the page links to and the privacy page go along",
+                 made.returncode == 0 and (main / "MJ_Darad_CV.pdf").is_file() and "noindex" in (main / "privacy" / "index.html").read_text() and "https://example.github.io/" in (main / "sitemap.xml").read_text())
+        c.ok("in a repository of its own the page has neither and stays hidden", not (DIST / "privacy").exists() and not (DIST / "MJ_Darad_CV.pdf").exists() and "noindex" in (DIST / "index.html").read_text())
         for what, word in (("jobs", f"{s['jobs']:,}"), ("share", f"{share}%"), ("weak spot", s["worst"]["type"]), ("region", s["worst"]["region"]),
                            ("covered there", f"{s['worst']['covered']} of {s['worst']['jobs']}"), ("not a day old", str(s["young"]))):
             c.ok(f"the thinking part says the {what} of the data: {word}", word in text)

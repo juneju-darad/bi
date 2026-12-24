@@ -1,6 +1,8 @@
 # M J Darad, Senior AI & Data Engineer
 
-The code behind my portfolio page: https://juneju-darad.github.io/bi/
+The code behind my portfolio: https://juneju-darad.github.io/
+
+The same page also stands at https://juneju-darad.github.io/bi/.
 
 The page shows where I worked and what changed there, and it lets you use a dashboard of the kind I build.
 That dashboard is not a picture. A small pipeline stands behind it and runs every night:
@@ -22,7 +24,8 @@ I built this with AI coding agents: I set the questions, the rules and the check
 | `pipeline/load.py` | Loads the new days into the `raw` schema of the warehouse. |
 | `warehouse/` | The dbt project: staging, intermediate, marts, reporting. |
 | `pipeline/cut_data.py` | Cuts the run down to the one file the page reads, `site/data.json`: the numbers, the SQL lines, the tests. It stops when the numbers do not add up. |
-| `pipeline/build_site.py` | Puts the page together in `dist/`: only the files the page loads, about 1 MB. |
+| `pipeline/build_site.py` | Puts the page together in `dist/`: only the files the page loads, about 1 MB. Built as the main site it adds the files of `main_site/`. |
+| `main_site/` | What only the main address serves beside the page: the CV the page links to, and a privacy page. |
 | `pipeline/run.py` | One night's run, start to end. |
 | `site/` | The page: plain HTML, CSS and JavaScript modules. No framework, no build step for the code. |
 | `tests/check_page.py` | Tries the whole page in a browser at desktop and phone size. |
