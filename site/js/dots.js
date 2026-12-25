@@ -1,4 +1,4 @@
-// One dot is one job. A layout says where each dot stands, how big it is and which ink it wears.
+// Dots that are counted: one dot is one thing. A layout says where each dot stands, how big it is and which ink it wears.
 export const INK = 0, MISS = 1, PALE = 2, RING = 3;
 export const inks = ["#000", "#e5402a", "#d0d0d0", "ring"];
 const ease = (q) => (q < 0.5 ? 4 * q * q * q : 1 - (-2 * q + 2) ** 3 / 2);
@@ -33,6 +33,8 @@ export class Dots {
       if (inks[k] === "ring") { g.lineWidth = 1.1; g.strokeStyle = "#777"; g.stroke(); } else { g.fillStyle = inks[k]; g.fill(); }
     }
     for (const [list, a] of this.fade) if (a > 0) for (const t of list) {
+      if (t.box) { g.globalAlpha = a; g.strokeStyle = "#000"; g.lineWidth = 1.5; g.beginPath(); g.roundRect(...t.box, 9); g.stroke(); continue; } // a frame around one group: [x, y, width, height]
+      if (t.line) { g.globalAlpha = a; g.fillStyle = "#000"; g.fillRect(t.line[0] - 0.75, t.line[1], 1.5, t.line[2] - t.line[1]); continue; } // an upright line: [x, top, bottom]
       g.globalAlpha = a; g.fillStyle = t.color || "#000"; g.textAlign = t.align || "left"; g.textBaseline = t.base || "middle";
       g.font = `${t.weight || 500} ${t.size || 14}px "Mona Sans", sans-serif`; g.fillText(t.text, t.x, t.y);
     }

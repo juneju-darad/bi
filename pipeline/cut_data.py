@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Cut last night's dbt run down to the one file the page reads: site/data.json, about 160 KB.
+"""Cut last night's dbt run down to the one file the page reads: site/data.json, about 130 KB.
 
-Every number on the page comes from here, also the ones in the text. Only the small pictures in js/gallery.js are made up.
+Every number of the dashboards comes from here. Made up by hand are only the small pictures in js/gallery.js and the pizza shop in js/think.js.
 The SQL lines, the tests and the sample rows of the page behind the dashboard come from the dbt project itself.
-It stops with an error when the dots do not add up to the report, when a line it shows is gone or when a test it names has failed.
+It stops with an error when a line it shows is gone or when a test it names has failed.
 Then no page is written, and the one from the night before stays.
 
     python pipeline/run.py              # the whole night, this file is its last step but one
@@ -94,26 +94,7 @@ TYPES = ["Networking", "Cabling", "Security cameras", "AV and signage", "Point o
 RA, TA = ["All regions"] + REGIONS, ["All types"] + TYPES
 num = lambda v, d=4: None if v is None else round(float(v), d)
 
-# ---------------------------------------------------------------- one dot is one job
 start, end = rows("select starts_on, ends_on from intermediate.int_report_periods where period_key='last_7_days'")[0]
-jobs = rows(f"""
-  select region, type_of_work_name, metro_name, minutes_to_first_assignment, is_old_enough_for_fill_rate, was_filled_in_window
-  from marts.fct_work_orders where was_published=1 and first_available_date >= '{start}'
-  order by hash(work_order_id)""")
-metros = sorted({j[2] for j in jobs})
-dots = {"region": [REGIONS.index(j[0]) for j in jobs], "type": [TYPES.index(j[1]) for j in jobs], "metro": [metros.index(j[2]) for j in jobs],
-        "minutes": [-1 if j[3] is None else int(j[3]) for j in jobs], "old": [int(j[4]) for j in jobs], "ok": [int(j[5]) for j in jobs]}
-settled = [j for j in jobs if j[4]]
-n, f = len(settled), sum(j[5] for j in settled)
-young, young_ok = len(jobs) - n, sum(j[5] for j in jobs if not j[4])
-rep = rows("select work_orders_published, work_orders_filled, fill_rate, median_minutes_to_assign from reporting.rpt_marketplace_health where period_key='last_7_days' and region='All regions' and type_of_work='All types' and buyer_segment='All buyers'")[0]
-assert (n, f) == (rep[0], int(rep[1])), "the dots do not add up to the report"
-cells = {}
-for j in settled:
-    a = cells.setdefault((j[0], j[1]), [0, 0]); a[0] += 1; a[1] += j[5]
-worst = min((k for k, v in cells.items() if v[0] >= 30), key=lambda k: cells[k][1] / cells[k][0])
-story = {"jobs": n, "covered": f, "rate": num(rep[2]), "median": int(rep[3]), "young": young, "young_ok": int(young_ok),
-         "rate_with_young": round((f + young_ok) / (n + young), 4), "worst": {"region": worst[0], "type": worst[1], "jobs": cells[worst][0], "covered": int(cells[worst][1])}}
 
 # ---------------------------------------------------------------- the three dashboards
 P = {"7": "7_days", "28": "28_days", "90": "90_days"}
@@ -256,8 +237,8 @@ for key, way in WAY.items():
         else: m["says"] = re.split(r"(?<=[.!?]) (?=[A-Z])", x["description"].strip())[0].replace(" of the made-up marketplace", ""); m["file"] = x["relation"]; m["table"] = sample(x)
     behind[key] = {"models": len([i for i in up if nodes[i]["kind"] == "model"]), "tests": len([t for t in proj["tests"] if set(t["on"]) & up]), "way": [[short(n), word] for n, word in way.items()]}
 
-data = {"regions": REGIONS, "types": TYPES, "from": str(start), "to": str(end), "story": story, "dots": dots,
+data = {"regions": REGIONS, "types": TYPES, "from": str(start), "to": str(end),
         "weeks": weeks, "market": market, "marketWeekly": market_w, "waiting": waiting, "reliability": reliab, "reliabilityWeekly": reliab_w, "bands": bands,
         "funnel": funnel, "losses": losses, "behind": behind, "models": models}
 OUT.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False))
-print(f"{OUT.name}: {OUT.stat().st_size / 1000:.0f} KB, {story['jobs']} dots, {story['rate']:.1%} covered, weak spot {worst[1]} in {worst[0]}")
+print(f"{OUT.name}: {OUT.stat().st_size / 1000:.0f} KB, {start} to {end}")

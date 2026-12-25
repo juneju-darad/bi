@@ -422,7 +422,7 @@ button.kpi[aria-pressed=true]{box-shadow:0 0 0 2px var(--blue)}
   .think .pin{grid-template-columns:1fr;grid-template-rows:auto 178px 1fr;padding-bottom:44px}
   .steps article{justify-content:center;inset:0;padding:0}
   .steps p{margin-top:8px;max-width:none}
-  .steps .giant{display:inline-block;font-size:78px;margin-right:10px;vertical-align:-4px}
+  .steps .giant{font-size:78px}
   .ticks{display:none}
   .ai-cols{grid-template-columns:1fr;gap:52px}
 }

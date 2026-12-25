@@ -23,7 +23,7 @@ I built this with AI coding agents: I set the questions, the rules and the check
 | `pipeline/generate.py` | Makes up the marketplace, day by day. The same seed and dates always give the same rows. The files look like a change-data-capture load: one row per change, some late, some twice. |
 | `pipeline/load.py` | Loads the new days into the `raw` schema of the warehouse. |
 | `warehouse/` | The dbt project: staging, intermediate, marts, reporting. |
-| `pipeline/cut_data.py` | Cuts the run down to the one file the page reads, `site/data.json`: the numbers, the SQL lines, the tests. It stops when the numbers do not add up. |
+| `pipeline/cut_data.py` | Cuts the run down to the one file the page reads, `site/data.json`: the numbers, the SQL lines, the tests. It stops when a line the page shows is gone or a test has failed. |
 | `pipeline/build_site.py` | Puts the page together in `dist/`: only the files the page loads, about 1 MB. Built as the main site it adds the files of `main_site/`. |
 | `main_site/` | What only the main address serves beside the page: the CV the page links to, and a privacy page. |
 | `pipeline/run.py` | One night's run, start to end. |

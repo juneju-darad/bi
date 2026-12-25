@@ -7,15 +7,11 @@ import { gallery } from "./gallery.js";
 import { think, thinkStop, thinkSteps } from "./think.js";
 import { together, talk } from "./ai.js";
 import { Dots, blank, glyph, scene } from "./dots.js";
-import { fmt } from "./dash.js";
 
 const tip = $("#tip"), career = map(); belt(tip);
-const D = await (await fetch("data.json")).json(), S = D.story;
-// numbers in the text come from the data
-const words = { young: S.young, wrong: fmt.pct(S.rate_with_young), rate: fmt.pct(S.rate), jobs: fmt.int(S.jobs), wtype: S.worst.type, wregion: S.worst.region, wok: S.worst.covered, wall: S.worst.jobs };
-$$("[data-s]").forEach((n) => (n.textContent = words[n.dataset.s]));
+const D = await (await fetch("data.json")).json();
 
-const jobs = work(), layers = build(D, tip), rail = gallery($("#rail"), $("#who"), $("#prev"), $("#next"), calm), story = think(D); together(); talk();
+const jobs = work(), layers = build(D, tip), rail = gallery($("#rail"), $("#who"), $("#prev"), $("#next"), calm), story = think(); together(); talk();
 
 // ------------------------------------------------------------------ the last picture: a question becomes an answer
 {
