@@ -443,7 +443,7 @@ def controls(c: Check, browser):
     pg.wait_for_timeout(300)
     c.ok("mail: " + pg.inner_text("#mail"), pg.evaluate("navigator.clipboard.readText()") == "m.juneju.darad@gmail.com")
     links = set(pg.evaluate("[...document.querySelectorAll('a[href^=http],a[href^=mailto]')].map(a=>a.href)"))
-    want = {"https://wa.me/8801833183647", "https://juneju-darad.github.io/MJ_Darad_CV.pdf", "mailto:m.juneju.darad@gmail.com",
+    want = {"https://wa.me/8801833183647", "https://juneju-darad.github.io/bi/cv/MJ_Darad_CV.pdf", "mailto:m.juneju.darad@gmail.com",
             "https://www.linkedin.com/in/juneju-darad/", "https://x.com/JunejuDarad", "https://github.com/juneju-darad"}
     c.ok("the links are WhatsApp, CV, mail, LinkedIn, X and GitHub" + ("" if links == want else f": {sorted(links ^ want)}"), links == want)
     c.quiet(log, "all controls")
@@ -583,7 +583,7 @@ def files(c: Check, browser, public: bool):
     meta = lambda key: pg.evaluate(f"document.querySelector('meta[property=\"{key}\"],meta[name=\"{key}\"]')?.content")
     if DIST.exists() and not os.environ.get("PAGE"):
         have = {str(f.relative_to(DIST)) for f in DIST.rglob("*") if f.is_file()}
-        named = {"preview.png", pg.evaluate("document.querySelector('link[rel=icon]').getAttribute('href')")}     # for link previews and the tab, a test browser asks for neither
+        named = {"preview.png", "cv/MJ_Darad_CV.pdf", pg.evaluate("document.querySelector('link[rel=icon]').getAttribute('href')")}     # for link previews and the tab, a test browser asks for neither
         extra = sorted(have - asked - named)
         c.ok(f"dist/ holds {len(have)} files and the page loads every one" + ("" if not extra else ": never loaded: " + ", ".join(extra)), not extra)
         size = sum((DIST / f).stat().st_size for f in have)
